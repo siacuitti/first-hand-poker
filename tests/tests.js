@@ -7,15 +7,17 @@ const ev = str => Poker.evaluate(h(str));
 // run.sh sets PART so the slow sections run side by side; without it everything runs.
 const part = typeof PART === 'undefined' ? 'all' : PART;
 const runs = name => part === 'all' || part === name;
-let seed = part === 'games2' ? 1234 : 7;
+const shard = Number(part.slice(-1)); // hands0-3 and games0-3 each do a quarter
+let seed = part.startsWith('games') ? 1000 * shard + 7 : 7;
 const rng = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 // Every possible five-card hand, against the published counts.
-if (runs('hands')) {
+if (part === 'all' || part.startsWith('hands')) {
   const d = Poker.newDeck(), n = Array(9).fill(0);
-  for (let a = 0; a < 48; a++) for (let b = a + 1; b < 49; b++) for (let c = b + 1; c < 50; c++) for (let e = c + 1; e < 51; e++) for (let f = e + 1; f < 52; f++)
+  for (let a = 0; a < 48; a++) for (let b = a + 1; b < 49; b++) if (part === 'all' || (a + b) % 4 === shard) for (let c = b + 1; c < 50; c++) for (let e = c + 1; e < 51; e++) for (let f = e + 1; f < 52; f++)
     n[Poker.score5([d[a], d[b], d[c], d[e], d[f]]).cat]++;
-  ok(n.join() === '1302540,1098240,123552,54912,10200,5108,3744,624,40', 'all 2,598,960 hands classified: ' + n.join());
+  if (part !== 'all') out.push('COUNTS ' + n.join(' ')); // run.sh adds the quarters up
+  else ok(n.join() === '1302540,1098240,123552,54912,10200,5108,3744,624,40', 'all 2,598,960 hands classified: ' + n.join());
 }
 if (runs('rules')) {
 ok(ev('Ah Kh Qh Jh Th 2c 3d').name === 'Royal flush', 'royal flush');
@@ -73,10 +75,10 @@ ok(Strategy.countOuts(h('9c 8d'), h('7h 6s Kc')) === 8, 'open-ended straight dra
 ok(Strategy.countOuts(h('9c 8d'), h('7h 5s Kc')) === 4, 'gutshot has 4 outs');
 ok([h('As Ad'), h('7c 2d'), h('8s 7s'), h('Ac Qd')].map(Strategy.tier).join() === '3,0,1,2', 'starting hand tiers');
 }
-if (runs('games1') || runs('games2')) { // full random games: chips never appear or vanish, every action the bots and coach pick is legal
+if (part === 'all' || part.startsWith('games')) { // full random games: chips never appear or vanish, every action the bots and coach pick is legal
   let stacks = [1000, 1000, 1000, 1000], bad = 0, showdowns = 0, wins = [0, 0, 0, 0];
   const styles = [{ loose: 0.2, bold: 0.4 }, { loose: 0.95, bold: 0.1 }, { loose: 0.6, bold: 0.9 }];
-  for (let k = 0; k < 200; k++) {
+  for (let k = 0; k < (part === 'all' ? 400 : 100); k++) {
     stacks = stacks.map(x => x || 1000);
     const total = stacks.reduce((a, b) => a + b), before = stacks.slice();
     const s = Poker.createHand({ stacks, button: k % 4, deck: Poker.shuffle(Poker.newDeck(), rng) });
@@ -90,7 +92,7 @@ if (runs('games1') || runs('games2')) { // full random games: chips never appear
     if (!s.done || stacks.reduce((a, b) => a + b) !== total || stacks.some(x => x < 0 || !Number.isInteger(x))) bad++;
     if (s.result.showdown) showdowns++;
   }
-  ok(bad === 0, `200 full hands conserve chips (${showdowns} showdowns)`);
+  ok(bad === 0, `random full hands conserve chips (${showdowns} showdowns)`);
   out.push(`info net chips when following the coach: ${wins[0]} | bots: ${wins.slice(1)}`);
 }
 out.push(failed ? failed + ' FAILED' : 'ALL PASSED');
